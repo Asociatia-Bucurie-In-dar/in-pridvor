@@ -3,6 +3,8 @@ import configPromise from '@payload-config'
 import { sql, type VercelPostgresAdapter } from '@payloadcms/db-vercel-postgres'
 import { NextRequest, NextResponse } from 'next/server'
 
+import { bufferPostView, isViewBufferConfigured } from '@/utilities/viewBuffer'
+
 const BOT_USER_AGENT =
   /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|whatsapp|telegram/i
 
@@ -20,6 +22,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   try {
+    // Normal path: count in Redis; /api/flush-views adds the totals to Postgres daily.
+    if (isViewBufferConfigured) {
+      await bufferPostView(postId)
+      return new NextResponse(null, { status: 204 })
+    }
+
+    // Fallback when Redis isn't configured (e.g. local dev): write straight to
+    // Postgres. In production this wakes the database on every view.
     const payload = await getPayload({ config: configPromise })
     const db = payload.db as unknown as VercelPostgresAdapter
 

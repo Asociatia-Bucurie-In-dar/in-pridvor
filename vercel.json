@@ -8,6 +8,10 @@
     {
       "path": "/api/translate-backfill",
       "schedule": "30 3 * * *"
+    },
+    {
+      "path": "/api/flush-views",
+      "schedule": "0 4 * * *"
     }
   ]
 }
