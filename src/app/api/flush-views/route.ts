@@ -29,7 +29,7 @@ const isAuthorized = (request: Request) => {
 const readFlushingViews = async () => {
   const reply = await redis<string[]>(['HGETALL', FLUSHING_VIEWS_KEY])
   if (reply.error) throw new Error(reply.error)
-  return reply.result
+  return reply.result ?? []
 }
 
 export async function GET(request: Request) {
@@ -53,7 +53,7 @@ export async function GET(request: Request) {
     }
 
     // HGETALL returns [field, value, field, value, ...].
-    const rows = []
+    const rows: ReturnType<typeof sql>[] = []
     let views = 0
     for (let i = 0; i + 1 < entries.length; i += 2) {
       const postId = Number(entries[i])
