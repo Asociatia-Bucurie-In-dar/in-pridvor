@@ -41,7 +41,20 @@ export const Media: CollectionConfig = {
   upload: {
     // R2 storage configured in payload.config.ts - no local staticDir needed
     // staticDir is omitted when using external storage (R2)
-    adminThumbnail: 'thumbnail',
+    // Load admin thumbnails straight from the public R2 bucket. With the plain
+    // 'thumbnail' size name, Payload serves each one through /api/media/file/…,
+    // so opening the media picker started ~60 serverless functions at once, each
+    // holding a database connection. That flood timed out post saves (504s) and
+    // made uploads look broken.
+    adminThumbnail: ({ doc }) => {
+      const sizes = doc.sizes as { thumbnail?: { filename?: string | null } } | undefined
+      const filename = sizes?.thumbnail?.filename || (doc.filename as string | undefined)
+      if (!filename) return null
+      const encoded = encodeURIComponent(filename)
+      return process.env.R2_PUBLIC_URL
+        ? `${process.env.R2_PUBLIC_URL}/${encoded}`
+        : `/api/media/file/${encoded}`
+    },
     focalPoint: true,
     crop: true, // Enable cropping in admin panel
     // Enhanced image optimization settings
