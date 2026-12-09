@@ -1,17 +1,21 @@
 import { getPayload } from 'payload'
 import configPromise from '@payload-config'
 import { NextRequest, NextResponse } from 'next/server'
+import { defaultCommentGuard } from '@/utilities/commentSpam'
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
-    console.log('Received comment submission:', { body })
-    const { name, email, comment, post, parent } = body
+    const { name, email, comment, post, parent, website, startedAt } = body
 
     // Validate required fields
     if (!name || !email || !comment || !post) {
       console.log('Missing required fields')
       return NextResponse.json({ message: 'All fields are required' }, { status: 400 })
+    }
+
+    if (typeof name !== 'string' || typeof email !== 'string' || typeof comment !== 'string') {
+      return NextResponse.json({ message: 'Invalid submission' }, { status: 400 })
     }
 
     // Validate email format
@@ -29,12 +33,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: 'Comment is too long' }, { status: 400 })
     }
 
+    const spam = defaultCommentGuard.evaluate({
+      name,
+      email,
+      comment,
+      website: typeof website === 'string' ? website : undefined,
+      startedAt: typeof startedAt === 'number' ? startedAt : undefined,
+    })
+
+    if (spam.verdict === 'reject') {
+      // Pretend success so bots don't learn what tripped them.
+      console.warn(`Comment rejected as spam (${spam.check}: ${spam.reason})`)
+      return NextResponse.json({ message: 'Comment submitted successfully' }, { status: 201 })
+    }
+
     const payload = await getPayload({ config: configPromise })
-    console.log('Got payload instance, attempting to create comment...')
 
     // Parse post ID as number for Payload relationship field
     const postId = typeof post === 'string' ? parseInt(post, 10) : post
-    console.log('Post ID (parsed):', postId, 'Type:', typeof postId)
 
     // Parse parent ID if provided
     const parentId = parent
@@ -49,7 +65,8 @@ export async function POST(request: NextRequest) {
       email: email.trim().toLowerCase(),
       comment: comment.trim(),
       post: postId,
-      status: 'approved', // Comments are approved by default
+      // Suspicious comments wait for approval in the Payload admin.
+      status: spam.verdict === 'moderate' ? 'pending' : 'approved',
     }
 
     // Add parent if this is a reply
@@ -63,7 +80,9 @@ export async function POST(request: NextRequest) {
       data: commentData,
     })
 
-    console.log('Comment created successfully:', newComment.id)
+    if (spam.verdict === 'moderate') {
+      console.info(`Comment ${newComment.id} held for moderation (${spam.check}: ${spam.reason})`)
+    }
 
     return NextResponse.json(
       {

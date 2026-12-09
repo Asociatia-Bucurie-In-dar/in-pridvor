@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,8 @@ interface CommentFormData {
   email: string
   comment: string
   rememberMe: boolean
+  /** Honeypot, hidden from humans. */
+  website: string
 }
 
 interface CommentFormProps {
@@ -51,8 +53,12 @@ export function CommentForm({
       email: '',
       comment: '',
       rememberMe: false,
+      website: '',
     },
   })
+
+  // When the form became usable; humans take longer than a few seconds.
+  const startedAtRef = useRef(Date.now())
 
   const rememberMe = watch('rememberMe')
 
@@ -101,6 +107,8 @@ export function CommentForm({
           email: data.email,
           comment: data.comment,
           post: postId,
+          website: data.website,
+          startedAt: startedAtRef.current,
           ...(parentId && { parent: parentId }),
         }),
       })
@@ -114,6 +122,7 @@ export function CommentForm({
 
       // Reset only the comment field
       setValue('comment', '')
+      startedAtRef.current = Date.now()
 
       // Notify parent component
       if (onCommentSubmitted) {
@@ -159,6 +168,12 @@ export function CommentForm({
       )}
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+        {/* Honeypot: off-screen, skipped by keyboard and screen readers */}
+        <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+          <label htmlFor="website">Website</label>
+          <input id="website" type="text" tabIndex={-1} autoComplete="off" {...register('website')} />
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div>
             <Label htmlFor="name" className="text-gray-700 font-medium mb-2 block">
